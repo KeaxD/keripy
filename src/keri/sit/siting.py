@@ -588,15 +588,14 @@ class Siter:
             if not proof:  # missing last so bad proof
                 return None
             last = proof.popleft()
-            if last.tuid.qb64 != tuid:
+            if (last.tuid.qb64 != tuid or
+                    last.limb.code != code or
+                    last.limb.qb64 != leafer.qb64):  # bad last
+                # last not match tree wide tuid or tree wide code or targe
                 return None  # bad proof
             full = Siter.saidify(full=last, code=code)  # verify last said
             if full.said.qb64 != last.said.qb64:  # last said  does not verify
                 return None  # bad last so bad proof
-            if last.limb.qb64 != leafer.qb64:  # last not match target
-                return None  # bad proof
-            if full.limb.code != code:
-                return None  # mismatch code with tree wide code
 
             if kind:  # inclusion
                 return False   # invalid inclusion when empty child of root
@@ -604,18 +603,16 @@ class Siter:
                 return True  # valid exclusion when empty child of root
 
         child = proof.popleft()
+        if child.limb.code != code:
+            return None  # mismatch limb code with tree wide code
         if isinstance(child, (PartNode, PartLeaf)):
             child = Siter.fullize(part=child, tuid=tuid, code=code)  # computes said
         else:
+            if child.tuid.qb64 != tuid:
+                return None  # bad child proof
             full = Siter.saidify(full=child, code=code)  # verify child said
             if full.said.qb64 != child.said.qb64:
                 return None  # invalid child in proof, said does not verify
-
-        if child.tuid.qb64 != tuid:
-            return None  # bad proof
-
-        if child.limb.code != code:
-            return None  # mismatch code with tree wide code
 
         if child.said.qb64 != childer.qb64:  # bad link down tree
             # node's child said given by childer does not match said of child
@@ -627,21 +624,17 @@ class Siter:
                 if not proof:  # missing last so bad proof
                     return None
                 last = proof.popleft()
+                if last.limb.code != code or last.limb.qb64 != leafer.qb64:
+                    # last limb not tree wide code or not match target
+                    return None  # bad proof
                 if isinstance(last, (PartNode, PartLeaf)):
                     last = Siter.fullize(part=last, tuid=tuid, code=code)  # computes said
                 else:
+                    if last.tuid.qb64 != tuid:
+                        return None  # bad proof
                     full = Siter.saidify(full=last, code=code)  # verify last said
                     if full.said.qb64 != last.said.qb64:
                         return None  # bad last in proof, so bad proof
-
-                if last.tuid.qb64 != tuid:
-                    return None  # bad proof
-
-                if last.limb.code != code:
-                    return None  # mismatch code with tree wide code
-
-                if last.limb.qb64 != leafer.qb64:  # last not match target
-                    return None  # bad proof
 
                 if (child.limb.qb64 != leafer.qb64 and
                         child.said.qb64 != last.said.qb64):  # child not match target
@@ -669,21 +662,17 @@ class Siter:
                     if not proof:  # missing last so invalid proof
                         return None
                     last = proof.popleft()
+                    if last.limb.code != code or last.limb.qb64 != leafer.qb64:
+                        # last limb not tree wide code or not match target
+                        return None  # bad proof
                     if isinstance(last, (PartNode, PartLeaf)):
                         last = Siter.fullize(part=last, tuid=tuid, code=code)  # computes said
                     else:
+                        if last.tuid.qb64 != tuid:
+                            return None  # bad proof
                         full = Siter.saidify(full=last, code=code)  # verify last said
                         if full.said.qb64 != last.said.qb64:
                             return None  # bad last in proof, so bad proof
-
-                    if last.tuid.qb64 != tuid:
-                        return None  # bad proof
-
-                    if last.limb.code != code:
-                        return None  # mismatch code with tree wide code
-
-                    if last.limb.qb64 != leafer.qb64:  # last not match target
-                        return None  # invalid proof attempt
 
                     if (child.said.qb64 == last.said.qb64):  # child node match last
                         return None  # bad proof node must never match last leaf said
@@ -705,13 +694,19 @@ class Siter:
         """Initialize instance
 
         Parameters::
-            tuid (str|bytes|None): qb64 or qb64b of 16 byte tree unique identifier.
-                                   None means generate crypto strength value.
-                                   Use Noncer to create from raw 16 bytes.
+            tuid (str|bytes|Noncer|None): qb64 or qb64b or Noncer instance of
+                                   16 byte tree unique identifier.
+                                   None means generate random crypto strength
+                                   value using a Noncer.
             code (str|bytes): tree wide digest code (qb64 or qb64b) for saids
 
 
         """
+        if isinstance(tuid, Noncer):
+            if tuid.code == MtrDex.Empty:  # empty so generate from random
+                tuid = Noncer(nonce=None).qb64  # get str as qb64
+            else:
+                tuid = tuid.qb64  # get str as qb64
         self.tuider = Noncer(nonce=tuid)  # None generates crypto random value
         self.code = code if code is not None else self.Code
         if self.code not in DigDex:
@@ -1273,7 +1268,7 @@ class Siter:
                     used to generate leaf's limb as leafer which is then
                     used to generate leafage then used to generate said of leaf
         """
-        leafer = Noncer(ser=infoer.raw, code=self.code)  # limb for leaf
+        leafer = Noncer(ser=infoer.qb64b, code=self.code)  # limb for leaf
         return self.leafFromLeafer(leafer)
 
 
